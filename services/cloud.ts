@@ -3,11 +3,11 @@ import { SessionState, QuizMode } from '../types';
 // The ID used for this specific lesson.
 // STRICT FIX: Explicitly map modes to IDs to prevent any format mismatch.
 export const getSessionId = (mode: QuizMode): string => {
+  let id = 'unit1_lesson1_MEANING';
   if (mode === QuizMode.GENDER) {
-    return 'unit1_lesson1_GENDER';
+    id = 'unit1_lesson1_GENDER';
   }
-  // Default to MEANING if something goes wrong, or if mode is MEANING
-  return 'unit1_lesson1_MEANING';
+  return id.trim(); // Just in case, though hardcoded strings are usually safe.
 };
 
 // HARDCODED URL - Make sure this matches your deployed script URL!
@@ -36,8 +36,8 @@ export interface DashboardData {
 }
 
 export const saveSessionToCloud = async (sessionData: SessionState): Promise<boolean> => {
-  const cleanId = getSessionId(sessionData.mode);
-  console.log(`Saving session to cloud: [${cleanId}]`);
+  const cleanId = getSessionId(sessionData.mode).trim();
+  console.log(`Saving session to cloud (POST): [${cleanId}]`);
   
   return postData({
     action: 'save_progress',
@@ -46,22 +46,23 @@ export const saveSessionToCloud = async (sessionData: SessionState): Promise<boo
   });
 };
 
+// UPDATED: Now uses POST to avoid caching issues completely
 export const loadSessionFromCloud = async (mode: QuizMode): Promise<SessionState | null> => {
   try {
-    const cleanId = getSessionId(mode);
-    console.log(`Attempting to load session: [${cleanId}]`);
+    const cleanId = getSessionId(mode).trim();
+    console.log(`Attempting to load session via POST: [${cleanId}]`);
 
-    // Add timestamp (_t) to prevent browser caching of GET requests
-    const params = new URLSearchParams({
-      action: 'load_progress',
-      sessionId: cleanId,
-      _t: Date.now().toString() 
+    const response = await fetch(DEFAULT_SCRIPT_URL, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: {
+        'Content-Type': 'text/plain;charset=utf-8', 
+      },
+      body: JSON.stringify({
+        action: 'load_progress',
+        sessionId: cleanId
+      })
     });
-    
-    const fullUrl = `${DEFAULT_SCRIPT_URL}?${params.toString()}`;
-    console.log("Full Load URL:", fullUrl);
-    
-    const response = await fetch(fullUrl);
     
     if (!response.ok) {
        console.error("Cloud response not OK", response.status);
@@ -70,7 +71,6 @@ export const loadSessionFromCloud = async (mode: QuizMode): Promise<SessionState
 
     const text = await response.text();
     
-    // Check if response is HTML (Error page from Google) instead of JSON
     if (text.trim().startsWith('<')) {
         console.error("Cloud Script Crashed (HTML returned):", text.substring(0, 100) + "...");
         return null;
@@ -114,6 +114,7 @@ export const uploadSessionStats = async (
 
 export const fetchDashboardData = async (mode: QuizMode): Promise<DashboardData | null> => {
   try {
+    // Keep Dashboard as GET for simplicity, but add timestamp
     const params = new URLSearchParams({
       action: 'get_dashboard',
       mode: mode,
@@ -146,10 +147,9 @@ export const fetchDashboardData = async (mode: QuizMode): Promise<DashboardData 
 // Helper for POST requests
 async function postData(body: any): Promise<boolean> {
   try {
-    // We append action to URL as well for better GAS logging support
-    const params = new URLSearchParams();
-    if (body.action) params.append('action', body.action);
-    const urlWithParams = `${DEFAULT_SCRIPT_URL}?${params.toString()}`;
+    // We append action to URL as well for better GAS logging support/routing if needed
+    // But primarily relying on body now
+    const urlWithParams = `${DEFAULT_SCRIPT_URL}`;
 
     const response = await fetch(urlWithParams, {
       method: 'POST',

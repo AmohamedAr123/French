@@ -36,15 +36,24 @@ const App: React.FC = () => {
     setAppState(AppState.LOADING);
     setLoadingMessage('جاري البحث عن تدريب سابق...');
 
-    const savedSession = await loadSessionFromCloud(mode);
+    try {
+      const savedSession = await loadSessionFromCloud(mode);
 
-    if (savedSession) {
-      if (window.confirm(`لقينا تدريب ${mode === QuizMode.MEANING ? 'معاني' : 'مذكر/مؤنث'} سابق محفوظ (${savedSession.correctCount} صح). تحب تكمله؟`)) {
-        resumeSession(savedSession);
-      } else {
-        startFreshSession(mode);
+      // Smart Resume Logic:
+      // Only ask to resume if the session is strictly "In Progress"
+      // Not at start (index 0) and not finished (index == length)
+      if (savedSession && savedSession.currentIndex > 0 && savedSession.currentIndex < savedSession.quizQueue.length) {
+        if (window.confirm(`لقينا تدريب ${mode === QuizMode.MEANING ? 'معاني' : 'مذكر/مؤنث'} سابق محفوظ (وصلت للكلمة ${savedSession.currentIndex + 1}). تحب تكمله؟`)) {
+          resumeSession(savedSession);
+          return;
+        }
       }
-    } else {
+      
+      // If no valid session or user cancelled, start fresh
+      startFreshSession(mode);
+
+    } catch (error) {
+      console.error("Error during initialization:", error);
       startFreshSession(mode);
     }
   };
